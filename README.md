@@ -306,11 +306,11 @@ Captured from the bundled UI (`web/static/index.html`, see "Web API" below), run
 
 ![Tools tab: search schema and sandbox result](images/search.png)
 
-**Tools tab - `recall`** *(file is named `remember.png` on disk - the two got swapped when saving; rename if you want the filenames to match their content)* - the `recall` schema and a live query against long-term memory, returning a previously-stored preference.
+**Tools tab - `recall`**  - the `recall` schema and a live query against long-term memory, returning a previously-stored preference.
 
 ![Tools tab: recall schema and sandbox result](images/remember.png)
 
-**Tools tab - `remember`** *(file is named `recall.png` on disk, same swap as above)* - the `remember` schema and a live call storing a new fact, which the `recall` capture above then successfully retrieves.
+**Tools tab - `remember`** - the `remember` schema and a live call storing a new fact, which the `recall` capture above then successfully retrieves.
 
 ![Tools tab: remember schema and sandbox result](images/recall.png)
 
