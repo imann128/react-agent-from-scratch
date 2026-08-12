@@ -1,0 +1,1338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulse Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* Palette lifted from Chatbot UI Design Concepts/Agent Dev Console.dc.html
+     (the "Pulse Console" mockup) -- kept as literal hex values here rather
+     than re-deriving them, so this stays a faithful copy, not a reinterpretation. */
+  :root {
+    --navy: #2F4860;
+    --cobalt: #7DA7D9;
+    --butter: #FFF7CC;
+    --ice: #DCEEFF;
+    --bg: #F4F7FA;
+    --gray: #5A6B7A;
+    --mutedgray: #8A9BA8;
+    --white: #ffffff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    font-family: 'Manrope', system-ui, sans-serif;
+    color: var(--navy);
+  }
+  a { color: var(--cobalt); }
+  a:hover { color: var(--navy); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-thumb { background: rgba(47,72,96,0.25); border-radius: 4px; }
+  button { font-family: inherit; border: none; cursor: pointer; background: none; }
+  input { font-family: inherit; }
+
+  .shell { display: flex; height: 100vh; width: 100%; overflow: hidden; }
+
+  /* --- Sidebar --- */
+  .sidebar {
+    width: 230px; flex-shrink: 0; background: var(--navy);
+    display: flex; flex-direction: column; padding: 22px 16px;
+    transition: width .15s;
+  }
+  .sidebar.collapsed { width: 72px; }
+  .sidebar-top { display: flex; align-items: center; gap: 10px; padding: 0 8px 26px 8px; }
+  .logo-dot { width: 26px; height: 26px; border-radius: 8px; background: var(--butter); flex-shrink: 0; }
+  .logo-label { font-size: 15px; font-weight: 800; color: #fff; white-space: nowrap; }
+  .sidebar.collapsed .logo-label,
+  .sidebar.collapsed .nav-item span,
+  .sidebar.collapsed .model-box { display: none; }
+
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 11px 12px;
+    border-radius: 10px; margin-bottom: 4px; width: 100%; text-align: left;
+    color: rgba(255,255,255,0.65);
+  }
+  .nav-item svg path, .nav-item svg rect { transition: stroke .1s, fill .1s; }
+  .nav-item.active { background: rgba(255,255,255,0.12); color: var(--butter); }
+  .nav-item span { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+
+  .sidebar-spacer { flex: 1; }
+  .model-box {
+    padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.06); margin-bottom: 10px;
+  }
+  .model-label { font-size: 11px; color: rgba(255,255,255,0.5); white-space: nowrap; }
+  .model-value { font-size: 12.5px; font-weight: 600; color: var(--ice); margin-top: 2px; white-space: nowrap; }
+  .collapse-btn {
+    display: flex; align-items: center; justify-content: center; padding: 9px 0;
+    border-radius: 8px; background: rgba(255,255,255,0.06); width: 100%;
+  }
+  .collapse-btn svg { transition: transform .15s; }
+  .sidebar.collapsed .collapse-btn svg { transform: rotate(180deg); }
+
+  /* --- Main / pages --- */
+  .main { flex: 1; overflow: auto; position: relative; }
+  .page { height: 100%; }
+
+  /* --- Playground --- */
+  .playground-layout { display: flex; height: 100%; }
+  .chat-col { flex: 1.3; display: flex; flex-direction: column; border-right: 1px solid rgba(47,72,96,0.1); min-width: 0; }
+  .chat-header {
+    padding: 20px 26px; border-bottom: 1px solid rgba(47,72,96,0.1);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .chat-title { font-size: 16px; font-weight: 700; color: var(--navy); }
+  .turn-indicator { font-size: 12px; color: var(--cobalt); font-weight: 600; }
+
+  .messages { flex: 1; overflow: auto; padding: 22px 26px; display: flex; flex-direction: column; gap: 16px; }
+
+  .msg-user { display: flex; justify-content: flex-end; }
+  .msg-user-bubble {
+    background: var(--navy); color: #fff; font-size: 13.5px; padding: 11px 15px;
+    border-radius: 14px 14px 4px 14px; max-width: 70%; white-space: pre-wrap; word-break: break-word;
+  }
+
+  .msg-assistant { max-width: 82%; }
+  .think-toggle {
+    display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 8px 12px;
+    background: var(--bg); border-radius: 10px;
+  }
+  .think-toggle svg { transition: transform .15s; }
+  .think-toggle.open svg { transform: rotate(180deg); }
+  .think-label {
+    font-size: 11.5px; font-weight: 700; color: var(--gray); letter-spacing: 0.04em;
+    text-transform: uppercase; font-family: 'JetBrains Mono', monospace;
+  }
+  .think-body {
+    background: var(--bg); border-radius: 0 0 10px 10px; padding: 12px 14px; margin-top: -4px;
+    font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--gray); line-height: 1.6;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .assistant-bubble {
+    background: var(--ice); color: var(--navy); font-size: 13.5px; padding: 12px 15px;
+    border-radius: 4px 14px 14px 14px; margin-top: 6px; line-height: 1.5;
+    word-break: break-word;
+  }
+  .final-bubble {
+    background: var(--navy); color: var(--butter); font-size: 13.5px; padding: 12px 15px;
+    border-radius: 4px 14px 14px 14px; margin-top: 6px; line-height: 1.5; font-weight: 600;
+    word-break: break-word;
+  }
+  /* Markdown produced by mdToHtml() renders inside .assistant-bubble/.final-bubble.
+     These reset default block-element margins so headers/lists/paragraphs sit
+     flush inside a chat bubble instead of the browser's default spacing. */
+  .assistant-bubble > :first-child, .final-bubble > :first-child { margin-top: 0; }
+  .assistant-bubble > :last-child, .final-bubble > :last-child { margin-bottom: 0; }
+  .assistant-bubble p, .final-bubble p { margin: 0 0 8px 0; }
+  .assistant-bubble h1, .assistant-bubble h2, .assistant-bubble h3,
+  .assistant-bubble h4, .assistant-bubble h5, .assistant-bubble h6,
+  .final-bubble h1, .final-bubble h2, .final-bubble h3,
+  .final-bubble h4, .final-bubble h5, .final-bubble h6 {
+    margin: 10px 0 6px 0; font-size: 1em; font-weight: 800; line-height: 1.3;
+  }
+  .assistant-bubble ul, .assistant-bubble ol, .final-bubble ul, .final-bubble ol {
+    margin: 0 0 8px 0; padding-left: 20px;
+  }
+  .assistant-bubble li, .final-bubble li { margin: 2px 0; }
+  .assistant-bubble code, .final-bubble code {
+    font-family: 'JetBrains Mono', monospace; font-size: 0.92em;
+    background: rgba(47, 72, 96, 0.08); border-radius: 4px; padding: 1px 5px;
+  }
+  .final-bubble code { background: rgba(255, 247, 204, 0.16); }
+  .observation-block {
+    border-left: 3px solid var(--butter); padding-left: 12px; margin-top: 6px;
+  }
+  .observation-label {
+    font-size: 10.5px; font-weight: 700; color: var(--mutedgray); text-transform: uppercase; letter-spacing: 0.05em;
+  }
+  .observation-text {
+    font-size: 12.5px; color: var(--gray); margin-top: 4px; font-family: 'JetBrains Mono', monospace;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .system-note { font-size: 12px; color: var(--mutedgray); font-style: italic; }
+
+  .approval-banner {
+    max-width: 82%; align-self: flex-start; display: flex; align-items: center; gap: 8px;
+    background: var(--butter); padding: 10px 14px; border-radius: 10px;
+  }
+  .approval-banner span { font-size: 12.5px; color: var(--navy); font-weight: 600; }
+  .approval-banner code { font-family: 'JetBrains Mono', monospace; }
+
+  .error-banner {
+    margin: 0 26px 12px 26px; background: #FFD9D9; color: #7A2020; font-size: 12.5px;
+    padding: 10px 14px; border-radius: 10px; font-weight: 600;
+  }
+
+  .composer {
+    display: flex; align-items: center; gap: 10px; padding: 16px 26px;
+    border-top: 1px solid rgba(47,72,96,0.1);
+  }
+  .composer-input {
+    flex: 1; background: var(--bg); border-radius: 999px; padding: 11px 16px;
+    font-size: 13px; color: var(--navy); border: none; outline: none;
+  }
+  .composer-input::placeholder { color: var(--mutedgray); }
+  .send-btn {
+    width: 38px; height: 38px; border-radius: 50%; background: var(--navy);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .send-btn:disabled { opacity: 0.5; cursor: default; }
+
+  .exec-col { width: 300px; flex-shrink: 0; padding: 26px 24px; display: flex; flex-direction: column; gap: 22px; background: #fff; }
+  .exec-header { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+  .exec-header-label { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--mutedgray); }
+  .exec-header svg { transition: transform .15s; }
+  .exec-header.closed svg { transform: rotate(-90deg); }
+  .exec-rows { display: flex; flex-direction: column; }
+  .exec-row {
+    display: flex; align-items: baseline; justify-content: space-between; padding: 14px 0;
+    border-bottom: 1px solid rgba(47,72,96,0.07);
+  }
+  .exec-row:last-child { border-bottom: none; }
+  .exec-row-label { font-size: 12.5px; color: var(--mutedgray); }
+  .exec-row-value { font-size: 15px; font-weight: 700; color: var(--navy); }
+  .exec-row-value.cobalt { color: var(--cobalt); }
+
+  /* --- Traces --- */
+  .traces-page-inner { padding: 26px 32px; }
+  .traces-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .page-title { font-size: 16px; font-weight: 700; color: var(--navy); }
+  .traces-search {
+    background: var(--bg); border-radius: 8px; padding: 9px 14px; font-size: 12.5px;
+    color: var(--navy); width: 220px; border: none; outline: none;
+  }
+  .traces-search::placeholder { color: var(--mutedgray); }
+  .traces-table { border-radius: 12px; overflow: hidden; background: #fff; }
+  .traces-row {
+    display: grid; grid-template-columns: 1.4fr 0.7fr 1.4fr 0.7fr; padding: 15px 18px;
+    border-top: 1px solid rgba(47,72,96,0.07); align-items: center; cursor: pointer;
+  }
+  .traces-row:hover { background: var(--bg); }
+  .traces-row-head {
+    grid-template-columns: 1.4fr 0.7fr 1.4fr 0.7fr; padding: 12px 18px; border-top: none;
+    font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--mutedgray);
+    cursor: default;
+  }
+  .traces-row-head:hover { background: transparent; }
+  .traces-cell-mono { font-size: 13px; font-family: 'JetBrains Mono', monospace; color: var(--navy); }
+  .traces-cell { font-size: 13px; color: var(--mutedgray); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status-pill {
+    background: var(--ice); color: var(--navy); font-size: 11px; font-weight: 700;
+    padding: 4px 10px; border-radius: 999px; display: inline-block;
+  }
+  .status-pill.status-done { background: #DFF5E1; color: #1F6B33; }
+  .status-pill.status-awaiting_approval { background: var(--butter); color: var(--navy); }
+  .status-pill.status-pass { background: #DFF5E1; color: #1F6B33; }
+  .status-pill.status-fail { background: #FBDCDC; color: #8A2020; }
+  .status-pill.status-max_steps { background: var(--butter); color: var(--navy); }
+  .traces-empty {
+    padding: 32px 18px; text-align: center; font-size: 13px; color: var(--mutedgray);
+    border-top: 1px solid rgba(47,72,96,0.07);
+  }
+
+  /* --- Tools (real data: GET /tools + POST /tools/{name}/invoke) --- */
+  .tools-layout { display: flex; height: 100%; }
+  .tools-list-col { width: 260px; flex-shrink: 0; border-right: 1px solid rgba(47,72,96,0.1); padding: 20px; }
+  .tools-list-label {
+    font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--mutedgray); margin-bottom: 14px;
+  }
+  .tool-list-item {
+    background: var(--bg); border-radius: 10px; padding: 12px 14px; margin-bottom: 8px;
+    border: 1px solid transparent; text-align: left; width: 100%; display: block;
+  }
+  .tool-list-item.selected { background: var(--ice); border-color: rgba(47,72,96,0.12); }
+  .tool-list-item-name { font-size: 13px; font-weight: 700; color: var(--navy); font-family: 'JetBrains Mono', monospace; }
+  .tool-list-item-desc { font-size: 11px; color: var(--gray); margin-top: 2px; }
+  .tools-detail-col { flex: 1; padding: 24px 30px; display: flex; flex-direction: column; gap: 20px; min-width: 0; overflow: auto; }
+  .tools-empty { padding: 26px 32px; font-size: 13px; color: var(--mutedgray); line-height: 1.6; }
+  .tools-schema-block {
+    background: var(--navy); border-radius: 12px; padding: 18px; font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px; color: var(--ice); line-height: 1.7; white-space: pre-wrap; word-break: break-word;
+  }
+  .tools-sandbox-label {
+    font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--mutedgray);
+  }
+  .tools-sandbox-box { background: var(--bg); border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .tools-sandbox-field-label { font-size: 12px; color: var(--mutedgray); }
+  .tools-sandbox-input {
+    background: #fff; border: 1px solid rgba(47,72,96,0.15); border-radius: 8px; padding: 9px 12px;
+    font-size: 12.5px; color: var(--navy); font-family: 'JetBrains Mono', monospace; outline: none;
+  }
+  .tools-sandbox-input::placeholder { color: var(--mutedgray); }
+  .tools-run-btn {
+    align-self: flex-start; background: var(--butter); color: var(--navy); font-size: 12.5px;
+    font-weight: 700; padding: 9px 18px; border-radius: 8px;
+  }
+  .tools-run-btn:disabled { opacity: 0.6; cursor: default; }
+  .tools-sandbox-result {
+    background: #fff; border: 1px solid rgba(47,72,96,0.1); border-radius: 8px; padding: 10px 12px;
+    font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--gray); white-space: pre-wrap; word-break: break-word;
+  }
+  .tools-sandbox-result.error { border-color: #E8A0A0; color: #7A2020; }
+
+  /* --- Evals (real data: POST /evals/run) --- */
+  .evals-page-inner { padding: 26px 32px; }
+  .evals-subtitle { font-size: 12px; color: var(--mutedgray); line-height: 1.6; max-width: 620px; margin-top: 6px; }
+  .evals-subtitle code { font-family: 'JetBrains Mono', monospace; }
+  .run-suite-btn {
+    background: var(--navy); color: #fff; font-size: 13px; font-weight: 700; padding: 10px 20px;
+    border-radius: 10px; flex-shrink: 0; white-space: nowrap;
+  }
+  .run-suite-btn:disabled { opacity: 0.6; cursor: default; }
+  .evals-metrics { display: flex; background: #fff; border-radius: 12px; margin: 22px 0 30px 0; }
+  .evals-metric { flex: 1; padding: 18px 20px; border-right: 1px solid rgba(47,72,96,0.07); }
+  .evals-metric:last-child { border-right: none; }
+  .evals-metric-label { font-size: 11.5px; color: var(--mutedgray); }
+  .evals-metric-value { font-size: 20px; font-weight: 800; color: var(--navy); margin-top: 6px; }
+  .evals-row {
+    display: grid; grid-template-columns: 1.6fr 0.6fr 1fr 1.6fr; padding: 14px 18px;
+    border-top: 1px solid rgba(47,72,96,0.07); align-items: center;
+  }
+  .evals-row-head {
+    border-top: none; padding: 12px 18px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--mutedgray);
+  }
+  .evals-cell-name { font-size: 13px; color: var(--navy); font-family: 'JetBrains Mono', monospace; }
+  .evals-cell { font-size: 13px; color: var(--mutedgray); overflow: hidden; text-overflow: ellipsis; }
+
+  /* --- HITL modal --- */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(47,72,96,0.35);
+    display: flex; align-items: center; justify-content: center; z-index: 100;
+  }
+  .modal {
+    background: #fff; border-radius: 16px; width: 420px; padding: 26px;
+    box-shadow: 0 30px 60px rgba(0,0,0,0.25);
+  }
+  .modal-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .modal-head-title { font-size: 16px; font-weight: 800; color: var(--navy); }
+  .modal-body-text { font-size: 13px; color: var(--gray); line-height: 1.6; margin-bottom: 8px; }
+  .modal-code {
+    background: var(--navy); color: var(--ice); font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px; padding: 12px 14px; border-radius: 8px; margin-bottom: 20px;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .modal-actions { display: flex; gap: 10px; }
+  .modal-actions button {
+    flex: 1; text-align: center; font-size: 13px; font-weight: 700; padding: 11px 0; border-radius: 10px;
+  }
+  .btn-deny { background: var(--bg); color: var(--navy); }
+  .btn-approve { background: var(--navy); color: var(--butter); }
+
+  /* --- Traces drawer --- */
+  .drawer-overlay { position: fixed; inset: 0; background: rgba(47,72,96,0.25); z-index: 90; }
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: 420px; background: #fff;
+    box-shadow: -20px 0 50px rgba(0,0,0,0.15); z-index: 95; padding: 24px; overflow: auto;
+  }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+  .drawer-title { font-size: 15px; font-weight: 800; color: var(--navy); word-break: break-word; padding-right: 12px; }
+  .drawer-close { cursor: pointer; flex-shrink: 0; }
+  .drawer-body { display: flex; flex-direction: column; gap: 14px; }
+  .drawer-block { border-left: 3px solid var(--cobalt); padding-left: 12px; }
+  .drawer-block.action { border-left-color: var(--navy); }
+  .drawer-block.observation { border-left-color: var(--butter); }
+  .drawer-block.user { border-left-color: var(--gray); }
+  .drawer-block-label {
+    font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--cobalt);
+  }
+  .drawer-block.action .drawer-block-label { color: var(--navy); }
+  .drawer-block.observation .drawer-block-label { color: var(--mutedgray); }
+  .drawer-block.user .drawer-block-label { color: var(--gray); }
+  .drawer-block-text {
+    font-size: 12.5px; color: var(--gray); margin-top: 4px; font-family: 'JetBrains Mono', monospace;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  /* Final Answer / Assistant drawer blocks render through mdToHtml() (see
+     renderDrawer's b.md flag) -- reset default block-element margins the
+     same way the chat bubbles do above. */
+  .drawer-block-text > :first-child { margin-top: 0; }
+  .drawer-block-text > :last-child { margin-bottom: 0; }
+  .drawer-block-text p { margin: 0 0 6px 0; }
+  .drawer-block-text ul, .drawer-block-text ol { margin: 0 0 6px 0; padding-left: 18px; }
+  .drawer-block-text li { margin: 2px 0; }
+  .drawer-block-text h1, .drawer-block-text h2, .drawer-block-text h3,
+  .drawer-block-text h4, .drawer-block-text h5, .drawer-block-text h6 {
+    margin: 8px 0 4px 0; font-size: 1em; font-weight: 800;
+  }
+  .drawer-loading, .drawer-empty { font-size: 13px; color: var(--mutedgray); }
+
+  /* --- API key settings --- */
+  .model-box-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .model-box-row .model-box { flex: 1; margin-bottom: 0; }
+  .settings-btn {
+    width: 34px; height: 34px; border-radius: 8px; background: rgba(255,255,255,0.06);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .settings-btn svg path, .settings-btn svg circle { stroke: rgba(255,255,255,0.55); }
+  .settings-btn.has-key svg path, .settings-btn.has-key svg circle { stroke: var(--butter); }
+  .sidebar.collapsed .settings-btn { display: none; }
+  .settings-modal-body { font-size: 12.5px; color: var(--gray); line-height: 1.6; margin-bottom: 14px; }
+  .settings-input {
+    width: 100%; background: var(--bg); border: 1px solid rgba(47,72,96,0.15); border-radius: 8px;
+    padding: 10px 12px; font-size: 13px; color: var(--navy); font-family: 'JetBrains Mono', monospace;
+    outline: none; margin-bottom: 18px;
+  }
+  .settings-actions { display: flex; gap: 10px; }
+  .settings-actions button {
+    flex: 1; text-align: center; font-size: 13px; font-weight: 700; padding: 11px 0; border-radius: 10px;
+  }
+  .btn-settings-clear { background: var(--bg); color: var(--navy); }
+  .btn-settings-save { background: var(--navy); color: var(--butter); }
+
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-top">
+      <div class="logo-dot"></div>
+      <div class="logo-label">Pulse Console</div>
+    </div>
+
+    <nav>
+      <button class="nav-item active" data-page="playground">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+        <span>Playground</span>
+      </button>
+      <button class="nav-item" data-page="traces">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M4 19V5M4 19h16M8 15l3-4 3 3 4-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Traces</span>
+      </button>
+      <button class="nav-item" data-page="tools">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M14.7 6.3a4 4 0 01-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 015.4-5.4l-2.6 2.6-2-2z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span>Tools</span>
+      </button>
+      <button class="nav-item" data-page="evals">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M9 11l2 2 4-4M12 3l8 4v5c0 5-3.4 7.9-8 9-4.6-1.1-8-4-8-9V7z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        <span>Evals</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-spacer"></div>
+
+    <div class="model-box-row">
+      <div class="model-box">
+        <div class="model-label">Model</div>
+        <div class="model-value" id="modelValue">Loading…</div>
+      </div>
+      <button class="settings-btn" id="settingsBtn" aria-label="API key settings" title="API key settings">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke-width="1.6"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <button class="collapse-btn" id="collapseBtn" aria-label="Toggle sidebar">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M15 5l-7 7 7 7" stroke="rgba(255,255,255,0.6)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </aside>
+
+  <main class="main">
+
+    <section class="page" id="page-playground">
+      <div class="playground-layout">
+        <div class="chat-col">
+          <div class="chat-header">
+            <div class="chat-title">Playground</div>
+            <div class="turn-indicator" id="turnIndicator">no run yet</div>
+          </div>
+
+          <div class="messages" id="messages"></div>
+
+          <div class="error-banner" id="errorBanner" hidden></div>
+
+          <div class="composer">
+            <input class="composer-input" id="queryInput" placeholder="Send a message…" autocomplete="off">
+            <button class="send-btn" id="sendBtn" aria-label="Send">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 20l16-8L4 4v6l10 2-10 2z" fill="#FFF7CC"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="exec-col">
+          <div class="exec-header" id="execToggle">
+            <div class="exec-header-label">Execution state</div>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="#8A9BA8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </div>
+          <div class="exec-rows" id="execRows">
+            <div class="exec-row">
+              <div class="exec-row-label">Latency (last call)</div>
+              <div class="exec-row-value" id="execLatency">No data</div>
+            </div>
+            <div class="exec-row">
+              <div class="exec-row-label">Step</div>
+              <div class="exec-row-value" id="execStep">No data</div>
+            </div>
+            <div class="exec-row">
+              <div class="exec-row-label">Turn state</div>
+              <div class="exec-row-value cobalt" id="execTurnState">No data</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-traces" hidden>
+      <div class="traces-page-inner">
+        <div class="traces-header">
+          <div class="page-title">Observability &amp; Traces</div>
+          <input class="traces-search" id="tracesSearch" placeholder="Search sessions…">
+        </div>
+        <div class="traces-table">
+          <div class="traces-row traces-row-head">
+            <div>Session</div><div>Steps</div><div>Result</div><div>Status</div>
+          </div>
+          <div id="tracesBody">
+            <div class="traces-empty">Loading…</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-tools" hidden>
+      <div class="tools-layout">
+        <div class="tools-list-col">
+          <div class="tools-list-label">Registered tools</div>
+          <div id="toolsList"><div class="tools-empty">Loading…</div></div>
+        </div>
+        <div class="tools-detail-col" id="toolsDetailCol">
+          <div class="tools-empty">Select a tool on the left to see its schema and try it.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="page" id="page-evals" hidden>
+      <div class="evals-page-inner">
+        <div class="traces-header">
+          <div>
+            <div class="page-title">Evaluation &amp; Benchmark Suite</div>
+            <div class="evals-subtitle">
+              Runs eval/eval_agent.py's cases against this server's own configured provider
+              (see the Model box in the sidebar). With the default <code>fake</code> provider,
+              every case is expected to fail -- it echoes the query instead of answering it.
+              Against a real, paid provider this makes one LLM call per case turn.
+            </div>
+          </div>
+          <button class="run-suite-btn" id="runSuiteBtn">Run Test Suite</button>
+        </div>
+
+        <div class="evals-metrics" id="evalsMetrics">
+          <div class="evals-metric"><div class="evals-metric-label">Task success rate</div><div class="evals-metric-value" id="metricSuccess">No data</div></div>
+          <div class="evals-metric"><div class="evals-metric-label">Avg turn count</div><div class="evals-metric-value" id="metricTurns">No data</div></div>
+          <div class="evals-metric"><div class="evals-metric-label">Avg time (s)</div><div class="evals-metric-value" id="metricTime">No data</div></div>
+          <div class="evals-metric"><div class="evals-metric-label">Cases run</div><div class="evals-metric-value" id="metricCases">No data</div></div>
+        </div>
+
+        <div class="traces-table">
+          <div class="evals-row evals-row-head">
+            <div>Case</div><div>Turns</div><div>Status</div><div>Result</div>
+          </div>
+          <div id="evalsBody">
+            <div class="traces-empty">No suite run yet. Click "Run Test Suite" above.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<div class="modal-overlay" id="hitlOverlay" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 9v4M12 17h.01M10.3 3.9L2.7 17a2 2 0 001.7 3h15.2a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" stroke="#2F4860" stroke-width="1.8" stroke-linejoin="round"/></svg>
+      <div class="modal-head-title">Approval required</div>
+    </div>
+    <div class="modal-body-text" id="hitlIntro">The agent wants to run a tool:</div>
+    <div class="modal-code" id="hitlCode"></div>
+    <div class="modal-actions">
+      <button class="btn-deny" id="denyBtn">Deny</button>
+      <button class="btn-approve" id="approveBtn">Approve</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="settingsOverlay" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="#2F4860" stroke-width="1.6"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 11-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.65 1.65 0 004.6 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 112.83-2.83l.06.06A1.65 1.65 0 009 4.6a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 112.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z" stroke="#2F4860" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <div class="modal-head-title">API key</div>
+    </div>
+    <div class="settings-modal-body">
+      Sent as <code>X-API-Key</code> on every request to this same-origin API --
+      only matters if <code>REACT_AGENT_API_KEY</code> is actually configured
+      server-side (see web/app.py's require_api_key). Stored only in this
+      browser's localStorage, never sent anywhere except this API.
+    </div>
+    <input class="settings-input" id="settingsApiKeyInput" placeholder="X-API-Key value" autocomplete="off">
+    <div class="settings-actions">
+      <button class="btn-settings-clear" id="settingsClearBtn">Clear</button>
+      <button class="btn-settings-save" id="settingsSaveBtn">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="drawer-overlay" id="drawerOverlay" hidden></div>
+<aside class="drawer" id="drawer" hidden>
+  <div class="drawer-head">
+    <div class="drawer-title" id="drawerTitle">Turn breakdown</div>
+    <svg class="drawer-close" id="drawerClose" width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="#5A6B7A" stroke-width="2" stroke-linecap="round"/></svg>
+  </div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+
+<script>
+"use strict";
+// Served same-origin by web/app.py's GET / route, so every fetch below is a
+// plain relative path -- no base URL, no CORS configuration needed for this
+// page to work against the API it's bundled with.
+
+// --- tiny helpers -----------------------------------------------------
+
+function el(id) { return document.getElementById(id); }
+
+// All dynamic text below goes through this before hitting innerHTML.
+// Tool output (search() results especially) is untrusted content per this
+// project's own threat model (see agent.py's indirect-prompt-injection
+// docstring) -- rendering it unescaped into the DOM would turn that into a
+// real XSS vector, not just a prompt-injection risk for the model. Every
+// interpolated value in this file goes through esc().
+function esc(value) {
+  return String(value == null ? "" : value).replace(/[&<>"']/g, (c) => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+  ));
+}
+
+function fmtLatency(ms) {
+  return ms < 1000 ? Math.round(ms) + " ms" : (ms / 1000).toFixed(2) + " s";
+}
+
+// Minimal markdown renderer for the assistant/final-answer bubbles (see
+// appendAssistantEvent/appendFinalAnswer). Models -- especially reasoning
+// models like DeepSeek -- routinely answer in markdown (**bold**, ##
+// headers, - bullets, 1. numbered lists); rendering that as literal
+// pre-wrapped text shows the raw syntax to the user instead of formatting
+// it. This only covers a small, deliberately limited subset (headers,
+// bullet/numbered lists, paragraphs, bold/italic/inline-code) -- enough
+// for typical model output, not a general CommonMark implementation.
+//
+// Safety: every line of raw text is passed through esc() BEFORE any
+// markdown-derived tag is added (inlineMd below). Because esc() runs
+// first, the only HTML tags that can ever appear in the output are the
+// literal <p>/<h1-6>/<ul>/<ol>/<li>/<strong>/<em>/<code> tags this
+// function itself inserts -- nothing from the source text (model output
+// OR untrusted tool/search output, see esc()'s own docstring above) can
+// inject a tag, since any literal "<" in that text was already turned
+// into "&lt;" first. This preserves the same XSS guarantee esc() alone
+// provided, it just adds formatting around the escaped text rather than
+// relying on esc() being the last step.
+function inlineMd(rawLine) {
+  let out = esc(rawLine);
+  out = out.replace(/`([^`]+)`/g, "<code>$1</code>");
+  out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+  return out;
+}
+
+function mdToHtml(raw) {
+  const lines = String(raw == null ? "" : raw).replace(/\r\n/g, "\n").split("\n");
+  let html = "";
+  let paragraphLines = [];
+  function flushParagraph() {
+    if (paragraphLines.length) {
+      html += `<p>${paragraphLines.map(inlineMd).join("<br>")}</p>`;
+      paragraphLines = [];
+    }
+  }
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const headerMatch = line.match(/^(#{1,6})\s+(.*)$/);
+    const bulletMatch = line.match(/^\s*[-*]\s+(.*)$/);
+    const numberedMatch = line.match(/^\s*\d+\.\s+(.*)$/);
+    if (headerMatch) {
+      flushParagraph();
+      const level = headerMatch[1].length;
+      html += `<h${level}>${inlineMd(headerMatch[2])}</h${level}>`;
+      i++;
+    } else if (bulletMatch) {
+      flushParagraph();
+      html += "<ul>";
+      while (i < lines.length) {
+        const m = lines[i].match(/^\s*[-*]\s+(.*)$/);
+        if (!m) break;
+        html += `<li>${inlineMd(m[1])}</li>`;
+        i++;
+      }
+      html += "</ul>";
+    } else if (numberedMatch) {
+      flushParagraph();
+      html += "<ol>";
+      while (i < lines.length) {
+        const m = lines[i].match(/^\s*\d+\.\s+(.*)$/);
+        if (!m) break;
+        html += `<li>${inlineMd(m[1])}</li>`;
+        i++;
+      }
+      html += "</ol>";
+    } else if (line.trim() === "") {
+      flushParagraph();
+      i++;
+    } else {
+      paragraphLines.push(line);
+      i++;
+    }
+  }
+  flushParagraph();
+  return html;
+}
+
+// --- API key (only matters if REACT_AGENT_API_KEY is set server-side) -------
+
+// Not a login system -- see web/app.py's require_api_key: this is a single
+// shared secret, not a per-user identity. Stored in localStorage (this
+// page's own origin only) purely so you don't have to re-type it every
+// reload; it is only ever sent to this same-origin API, never anywhere
+// else, and this whole mechanism is a no-op unless REACT_AGENT_API_KEY is
+// actually configured on the server.
+const API_KEY_STORAGE_KEY = "pulseConsoleApiKey";
+let apiKey = localStorage.getItem(API_KEY_STORAGE_KEY) || "";
+
+function apiFetch(url, opts) {
+  opts = opts || {};
+  if (apiKey) {
+    opts.headers = Object.assign({}, opts.headers, { "X-API-Key": apiKey });
+  }
+  return fetch(url, opts);
+}
+
+function updateSettingsBtnState() {
+  el("settingsBtn").classList.toggle("has-key", !!apiKey);
+}
+updateSettingsBtnState();
+
+el("settingsBtn").addEventListener("click", () => {
+  el("settingsApiKeyInput").value = apiKey;
+  el("settingsOverlay").hidden = false;
+});
+el("settingsOverlay").addEventListener("click", (e) => {
+  if (e.target === el("settingsOverlay")) el("settingsOverlay").hidden = true;
+});
+// Re-fetches whatever's on-screen after the key changes -- without this,
+// a stale 401 (or a stale successful response fetched under the old key)
+// would keep showing until the user happened to switch tabs away and
+// back, which looks like the new key "didn't work."
+function refreshCurrentPage() {
+  toolsLoaded = false;
+  if (!el("page-tools").hidden) loadTools();
+  if (!el("page-traces").hidden) loadTraces();
+  apiFetch("/health").then((r) => r.json()).then((d) => {
+    el("modelValue").textContent = d.provider || "unknown";
+  }).catch(() => { el("modelValue").textContent = "unavailable"; });
+}
+
+el("settingsSaveBtn").addEventListener("click", () => {
+  apiKey = el("settingsApiKeyInput").value.trim();
+  if (apiKey) {
+    localStorage.setItem(API_KEY_STORAGE_KEY, apiKey);
+  } else {
+    localStorage.removeItem(API_KEY_STORAGE_KEY);
+  }
+  updateSettingsBtnState();
+  el("settingsOverlay").hidden = true;
+  refreshCurrentPage();
+});
+el("settingsClearBtn").addEventListener("click", () => {
+  apiKey = "";
+  localStorage.removeItem(API_KEY_STORAGE_KEY);
+  el("settingsApiKeyInput").value = "";
+  updateSettingsBtnState();
+  el("settingsOverlay").hidden = true;
+  refreshCurrentPage();
+});
+
+// --- run state ----------------------------------------------------------
+
+const run = {
+  id: null,
+  status: null,
+  step: 0,
+  maxSteps: null,
+};
+
+// --- navigation -----------------------------------------------------------
+
+document.querySelectorAll(".nav-item").forEach((btn) => {
+  btn.addEventListener("click", () => switchPage(btn.dataset.page));
+});
+
+let toolsLoaded = false;
+
+function switchPage(page) {
+  document.querySelectorAll(".page").forEach((p) => { p.hidden = p.id !== "page-" + page; });
+  document.querySelectorAll(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.page === page));
+  if (page === "traces") loadTraces();
+  if (page === "tools" && !toolsLoaded) { toolsLoaded = true; loadTools(); }
+}
+
+el("collapseBtn").addEventListener("click", () => {
+  el("sidebar").classList.toggle("collapsed");
+});
+
+el("execToggle").addEventListener("click", () => {
+  el("execToggle").classList.toggle("closed");
+  el("execRows").hidden = el("execToggle").classList.contains("closed");
+});
+
+// --- health / model box --------------------------------------------------
+
+apiFetch("/health")
+  .then((r) => r.json())
+  .then((d) => { el("modelValue").textContent = d.provider || "unknown"; })
+  .catch(() => { el("modelValue").textContent = "unavailable"; });
+
+// --- error banner ---------------------------------------------------------
+
+function showError(message) {
+  const banner = el("errorBanner");
+  banner.textContent = message;
+  banner.hidden = false;
+}
+function hideError() {
+  el("errorBanner").hidden = true;
+}
+
+// --- transcript rendering --------------------------------------------------
+
+function appendUserMessage(text) {
+  const wrap = document.createElement("div");
+  wrap.className = "msg-user";
+  wrap.innerHTML = `<div class="msg-user-bubble">${esc(text)}</div>`;
+  el("messages").appendChild(wrap);
+  scrollMessages();
+}
+
+// ev.content is the model's raw, unmodified answer -- if it's a
+// reasoning model, that still includes the literal <think>...</think>
+// block (ev.reasoning is state.py's *separately extracted* copy of the
+// same text, not a replacement for it -- see parser.py's parse_step).
+// Rendering ev.content as-is would show the think block twice: once in
+// the collapsible toggle below, once again inline in the main bubble.
+// Stripped here for display only, the same way parser.py strips it
+// before matching Action/Final Answer -- this does not affect what the
+// agent loop itself does with the text server-side.
+const THINK_RE = /<think>[\s\S]*?<\/think>/g;
+function stripThink(text) {
+  return text.replace(THINK_RE, "").trim();
+}
+
+function appendAssistantEvent(ev) {
+  const wrap = document.createElement("div");
+  wrap.className = "msg-assistant";
+  let html = "";
+  if (ev.reasoning) {
+    html += `
+      <div class="think-toggle" data-think-toggle>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="#5A6B7A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="think-label">&lt;think&gt;</span>
+      </div>
+      <div class="think-body" hidden>${esc(ev.reasoning)}</div>`;
+  }
+  const displayContent = ev.reasoning ? stripThink(ev.content) : ev.content;
+  html += `<div class="assistant-bubble">${mdToHtml(displayContent)}</div>`;
+  wrap.innerHTML = html;
+  const toggle = wrap.querySelector("[data-think-toggle]");
+  if (toggle) {
+    toggle.addEventListener("click", () => {
+      const body = wrap.querySelector(".think-body");
+      body.hidden = !body.hidden;
+      toggle.classList.toggle("open", !body.hidden);
+    });
+  }
+  el("messages").appendChild(wrap);
+  scrollMessages();
+}
+
+function appendObservation(ev) {
+  const wrap = document.createElement("div");
+  wrap.className = "msg-assistant observation-block";
+  wrap.innerHTML = `
+    <div class="observation-label">Observation &middot; ${esc(ev.action)}(${esc(ev.action_input)})</div>
+    <div class="observation-text">${esc(ev.content)}</div>`;
+  el("messages").appendChild(wrap);
+  scrollMessages();
+}
+
+function appendApprovalBanner(ev) {
+  const wrap = document.createElement("div");
+  wrap.className = "approval-banner";
+  wrap.innerHTML = `
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M12 9v4M12 17h.01M10.3 3.9L2.7 17a2 2 0 001.7 3h15.2a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" stroke="#2F4860" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    <span>Awaiting approval to run: <code>${esc(ev.action)}(${esc(ev.action_input)})</code></span>`;
+  el("messages").appendChild(wrap);
+  scrollMessages();
+}
+
+function appendFinalAnswer(content) {
+  const wrap = document.createElement("div");
+  wrap.className = "msg-assistant";
+  wrap.innerHTML = `<div class="final-bubble">${mdToHtml(content)}</div>`;
+  el("messages").appendChild(wrap);
+  scrollMessages();
+}
+
+function appendSystemNote(text) {
+  const wrap = document.createElement("div");
+  wrap.className = "system-note";
+  wrap.textContent = text;
+  el("messages").appendChild(wrap);
+  scrollMessages();
+}
+
+function scrollMessages() {
+  const box = el("messages");
+  box.scrollTop = box.scrollHeight;
+}
+
+function renderEvents(events) {
+  events.forEach((ev) => {
+    if (typeof ev.step === "number") run.step = ev.step;
+    switch (ev.type) {
+      case "assistant": appendAssistantEvent(ev); break;
+      case "observation": appendObservation(ev); break;
+      case "needs_approval": appendApprovalBanner(ev); break;
+      case "final": appendFinalAnswer(ev.content); break;
+      case "max_steps": appendSystemNote("Max steps reached: " + ev.content); break;
+      case "invalid_format": appendSystemNote("Model output didn't match the required format; retrying automatically."); break;
+      case "llm_error":
+        // _advance_or_502 in web/app.py normally turns this into an HTTP
+        // 502 before it ever reaches here (see README's Threat Model) --
+        // handled anyway so the UI doesn't silently drop an event type if
+        // that contract ever changes.
+        appendSystemNote("Provider error: " + ev.content);
+        break;
+      default: appendSystemNote("Unrecognized event: " + ev.type);
+    }
+  });
+}
+
+// --- sending a query --------------------------------------------------------
+
+el("sendBtn").addEventListener("click", sendQuery);
+el("queryInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") sendQuery();
+});
+
+async function sendQuery() {
+  const input = el("queryInput");
+  const query = input.value.trim();
+  if (!query) return;
+  input.value = "";
+  hideError();
+  appendUserMessage(query);
+  el("sendBtn").disabled = true;
+
+  try {
+    const t0 = performance.now();
+    const resp = await apiFetch("/runs", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ query }),
+    });
+    const latency = performance.now() - t0;
+    const body = await resp.json();
+    if (!resp.ok) {
+      showError(body.detail || (resp.status + " " + resp.statusText));
+      return;
+    }
+    run.id = body.run_id;
+    run.status = body.status;
+    run.maxSteps = null; // refreshed below. RunEventsResponse doesn't carry it
+    renderEvents(body.events); // updates run.step per-event, must run before updateExecPanel reads it
+    updateExecPanel(latency);
+    await refreshMaxSteps();
+    await driveToStop(body.events);
+  } catch (err) {
+    showError("Network error: " + err.message);
+  } finally {
+    el("sendBtn").disabled = false;
+  }
+}
+
+// Both POST /runs and POST /runs/{id}/advance perform exactly one unit
+// of work per call -- see README's Web API table ("Starts a run and
+// advances it one step" / "Resumes a run") and state.py's advance()
+// docstring. A tool call that doesn't need approval leaves status
+// "running", not "done": there's more work queued, and the *caller* is
+// responsible for asking for it, the same way iter_agent_steps's
+// internal while-loop (agent.py) or run_agent_with_approval's driver
+// loop do for the CLI path. Without this loop, the UI would show an
+// Observation and then just stop, looking broken, every time the model
+// used a non-sensitive tool.
+async function driveToStop(lastEvents) {
+  let pending = lastEvents.find((e) => e.type === "needs_approval") || null;
+  while (run.status === "running") {
+    let resp, body, latency;
+    try {
+      const t0 = performance.now();
+      resp = await apiFetch(`/runs/${encodeURIComponent(run.id)}/advance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({}),
+      });
+      latency = performance.now() - t0;
+      body = await resp.json();
+    } catch (err) {
+      showError("Network error: " + err.message);
+      return;
+    }
+    if (!resp.ok) {
+      showError(body.detail || (resp.status + " " + resp.statusText));
+      return;
+    }
+    run.status = body.status;
+    renderEvents(body.events); // updates run.step per-event -- must run before updateExecPanel reads it
+    updateExecPanel(latency);
+    pending = body.events.find((e) => e.type === "needs_approval") || null;
+  }
+  if (run.status === "awaiting_approval" && pending) {
+    openHitl(pending.action, pending.action_input);
+  }
+}
+
+// POST /runs and POST /runs/{id}/advance both return RunEventsResponse
+// (run_id, status, events) -- no max_steps field. Fetching the full
+// RunDetail once per run is the only way to show a real "step / max"
+// count without guessing at StartRunRequest's server-side default.
+async function refreshMaxSteps() {
+  if (!run.id) return;
+  try {
+    const resp = await apiFetch(`/runs/${encodeURIComponent(run.id)}`);
+    if (!resp.ok) return;
+    const detail = await resp.json();
+    run.maxSteps = detail.max_steps;
+    updateExecPanel(null);
+  } catch (err) {
+    // Non-fatal: the step count just stays unlabeled with a max.
+  }
+}
+
+function updateExecPanel(latencyMs) {
+  if (latencyMs != null) el("execLatency").textContent = fmtLatency(latencyMs);
+  el("execStep").textContent = run.maxSteps != null
+    ? `${run.step} / ${run.maxSteps}`
+    : String(run.step);
+  el("execTurnState").textContent = run.status || "No data";
+  el("turnIndicator").textContent = run.status ? `turn ${run.step}` : "no run yet";
+}
+
+// --- human-in-the-loop approval ---------------------------------------------
+
+function openHitl(action, actionInput) {
+  el("hitlIntro").textContent = `The agent wants to run "${action}":`;
+  el("hitlCode").textContent = actionInput;
+  el("hitlOverlay").hidden = false;
+}
+function closeHitl() {
+  el("hitlOverlay").hidden = true;
+}
+
+el("approveBtn").addEventListener("click", () => respondApproval(true));
+el("denyBtn").addEventListener("click", () => respondApproval(false));
+
+async function respondApproval(decision) {
+  if (!run.id) { closeHitl(); return; }
+  closeHitl();
+  hideError();
+  el("sendBtn").disabled = true;
+  try {
+    const t0 = performance.now();
+    const resp = await apiFetch(`/runs/${encodeURIComponent(run.id)}/advance`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ approval: decision }),
+    });
+    const latency = performance.now() - t0;
+    const body = await resp.json();
+    if (!resp.ok) {
+      showError(body.detail || (resp.status + " " + resp.statusText));
+      return;
+    }
+    run.status = body.status;
+    renderEvents(body.events); // updates run.step per-event -- must run before updateExecPanel reads it
+    updateExecPanel(latency);
+    await driveToStop(body.events);
+  } catch (err) {
+    showError("Network error: " + err.message);
+  } finally {
+    el("sendBtn").disabled = false;
+  }
+}
+
+// --- traces (run history) ---------------------------------------------------
+
+let allRuns = [];
+
+async function loadTraces() {
+  el("tracesBody").innerHTML = '<div class="traces-empty">Loading…</div>';
+  try {
+    const resp = await apiFetch("/runs?limit=50");
+    const body = await resp.json();
+    if (!resp.ok) {
+      el("tracesBody").innerHTML = `<div class="traces-empty">${esc(body.detail || "Error loading runs.")}</div>`;
+      return;
+    }
+    allRuns = body;
+    renderTraces(allRuns);
+  } catch (err) {
+    el("tracesBody").innerHTML = `<div class="traces-empty">Network error: ${esc(err.message)}</div>`;
+  }
+}
+
+function renderTraces(runs) {
+  if (!runs.length) {
+    el("tracesBody").innerHTML = '<div class="traces-empty">No sessions logged yet. Send a query in the Playground to create one.</div>';
+    return;
+  }
+  el("tracesBody").innerHTML = runs.map((r) => `
+    <div class="traces-row" data-run-id="${esc(r.run_id)}">
+      <div class="traces-cell-mono">${esc(r.run_id)}</div>
+      <div class="traces-cell">${r.step != null && r.max_steps != null ? esc(r.step) + " / " + esc(r.max_steps) : "—"}</div>
+      <div class="traces-cell">${esc(r.result || "—")}</div>
+      <div><span class="status-pill status-${esc(r.status)}">${esc(r.status)}</span></div>
+    </div>
+  `).join("");
+  el("tracesBody").querySelectorAll(".traces-row").forEach((row) => {
+    row.addEventListener("click", () => openDrawer(row.dataset.runId));
+  });
+}
+
+el("tracesSearch").addEventListener("input", (e) => {
+  const q = e.target.value.trim().toLowerCase();
+  const filtered = q
+    ? allRuns.filter((r) => r.run_id.toLowerCase().includes(q) || (r.status || "").toLowerCase().includes(q))
+    : allRuns;
+  renderTraces(filtered);
+});
+
+// --- turn-breakdown drawer ---------------------------------------------------
+
+el("drawerClose").addEventListener("click", closeDrawer);
+el("drawerOverlay").addEventListener("click", closeDrawer);
+
+function closeDrawer() {
+  el("drawer").hidden = true;
+  el("drawerOverlay").hidden = true;
+}
+
+async function openDrawer(runId) {
+  el("drawerTitle").textContent = "Turn breakdown: " + runId;
+  el("drawerBody").innerHTML = '<div class="drawer-loading">Loading…</div>';
+  el("drawer").hidden = false;
+  el("drawerOverlay").hidden = false;
+  try {
+    const resp = await apiFetch(`/runs/${encodeURIComponent(runId)}`);
+    const detail = await resp.json();
+    if (!resp.ok) {
+      el("drawerBody").innerHTML = `<div class="drawer-empty">${esc(detail.detail || "Error loading run.")}</div>`;
+      return;
+    }
+    renderDrawer(detail);
+  } catch (err) {
+    el("drawerBody").innerHTML = `<div class="drawer-empty">Network error: ${esc(err.message)}</div>`;
+  }
+}
+
+// Client-side, display-only mirror of parser.py's Thought/Action/Final
+// Answer matching used purely to format the stored transcript for
+// reading here, never to decide what the agent does. Doesn't need to be
+// as strict as the real parser since malformed input just falls back to
+// showing the raw text.
+function splitAssistantText(text) {
+  const finalMatch = text.match(/^Final Answer:\s*([\s\S]+)$/m);
+  if (finalMatch) return { kind: "final", text: finalMatch[1].trim() };
+  const actionMatch = text.match(/^Action:\s*(.+)$/m);
+  const inputMatch = text.match(/^Action Input:\s*(.+)$/m);
+  if (actionMatch && inputMatch) {
+    return { kind: "action", action: actionMatch[1].trim(), input: inputMatch[1].trim() };
+  }
+  return { kind: "raw", text };
+}
+
+function renderDrawer(detail) {
+  const blocks = [];
+  (detail.messages || []).forEach((m) => {
+    if (m.role === "system") return;
+    if (m.role === "user") {
+      // Both the original query and wrapped tool observations come back
+      // with role "user" (see agent.py's Message-role note) -- the
+      // <<<TOOL_OUTPUT...>>> markers make the difference visible here too.
+      const isObservation = m.content.includes("TOOL_OUTPUT_START");
+      blocks.push({
+        kind: isObservation ? "observation" : "user",
+        label: isObservation ? "Observation" : "User",
+        text: m.content,
+      });
+      return;
+    }
+    if (m.role === "assistant") {
+      const parsed = splitAssistantText(m.content);
+      if (parsed.kind === "final") {
+        blocks.push({ kind: "action", label: "Final Answer", text: parsed.text, md: true });
+      } else if (parsed.kind === "action") {
+        blocks.push({ kind: "action", label: "Action", text: `${parsed.action}(${parsed.input})` });
+      } else {
+        blocks.push({ kind: "action", label: "Assistant", text: parsed.text, md: true });
+      }
+    }
+  });
+
+  if (!blocks.length) {
+    el("drawerBody").innerHTML = '<div class="drawer-empty">No turns recorded for this run yet.</div>';
+    return;
+  }
+
+  el("drawerBody").innerHTML = blocks.map((b) => `
+    <div class="drawer-block ${b.kind}">
+      <div class="drawer-block-label">${esc(b.label)}</div>
+      <div class="drawer-block-text">${b.md ? mdToHtml(b.text) : esc(b.text)}</div>
+    </div>
+  `).join("");
+}
+
+// --- tools (real data: GET /tools + POST /tools/{name}/invoke) --------------
+
+let toolSchemas = {};
+let selectedTool = null;
+
+async function loadTools() {
+  el("toolsList").innerHTML = '<div class="tools-empty">Loading…</div>';
+  try {
+    const resp = await apiFetch("/tools");
+    const body = await resp.json();
+    if (!resp.ok) {
+      el("toolsList").innerHTML = `<div class="tools-empty">${esc(body.detail || "Error loading tools.")}</div>`;
+      return;
+    }
+    toolSchemas = body;
+    renderToolsList();
+  } catch (err) {
+    el("toolsList").innerHTML = `<div class="tools-empty">Network error: ${esc(err.message)}</div>`;
+  }
+}
+
+function renderToolsList() {
+  const names = Object.keys(toolSchemas);
+  if (!names.length) {
+    el("toolsList").innerHTML = '<div class="tools-empty">No tools registered.</div>';
+    return;
+  }
+  el("toolsList").innerHTML = names.map((name) => {
+    const props = toolSchemas[name].properties || {};
+    const firstProp = Object.keys(props)[0];
+    const desc = firstProp ? (props[firstProp].description || "") : "";
+    return `
+      <button class="tool-list-item ${name === selectedTool ? "selected" : ""}" data-tool-name="${esc(name)}">
+        <div class="tool-list-item-name">${esc(name)}</div>
+        <div class="tool-list-item-desc">${esc(desc)}</div>
+      </button>`;
+  }).join("");
+  el("toolsList").querySelectorAll(".tool-list-item").forEach((btn) => {
+    btn.addEventListener("click", () => selectTool(btn.dataset.toolName));
+  });
+}
+
+function selectTool(name) {
+  selectedTool = name;
+  renderToolsList();
+  const schema = toolSchemas[name];
+  const props = schema.properties || {};
+  const firstProp = Object.keys(props)[0];
+  const placeholder = firstProp ? (props[firstProp].description || "enter a value…") : "enter a value…";
+  el("toolsDetailCol").innerHTML = `
+    <div class="page-title">Schema: ${esc(name)}</div>
+    <div class="tools-schema-block">${esc(JSON.stringify(schema, null, 2))}</div>
+    <div class="tools-sandbox-label">Interactive sandbox</div>
+    <div class="tools-sandbox-box">
+      <div class="tools-sandbox-field-label">${esc(firstProp || "input")}</div>
+      <input class="tools-sandbox-input" id="toolSandboxInput" placeholder="${esc(placeholder)}">
+      <button class="tools-run-btn" id="toolSandboxRun">Run tool</button>
+      <div id="toolSandboxResult"></div>
+    </div>`;
+  el("toolSandboxRun").addEventListener("click", () => runToolSandbox(name));
+}
+
+async function runToolSandbox(name) {
+  const input = el("toolSandboxInput").value;
+  const runBtn = el("toolSandboxRun");
+  const resultEl = el("toolSandboxResult");
+  runBtn.disabled = true;
+  runBtn.textContent = "Running…";
+  resultEl.innerHTML = "";
+  try {
+    const resp = await apiFetch(`/tools/${encodeURIComponent(name)}/invoke`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ input }),
+    });
+    const body = await resp.json();
+    const isError = !resp.ok;
+    resultEl.innerHTML = `<div class="tools-sandbox-result${isError ? " error" : ""}">${esc(isError ? (body.detail || resp.statusText) : body.result)}</div>`;
+  } catch (err) {
+    resultEl.innerHTML = `<div class="tools-sandbox-result error">Network error: ${esc(err.message)}</div>`;
+  } finally {
+    runBtn.disabled = false;
+    runBtn.textContent = "Run tool";
+  }
+}
+
+// --- evals (real data: POST /evals/run) --------------------------------------
+
+el("runSuiteBtn").addEventListener("click", runEvalSuite);
+
+async function runEvalSuite() {
+  const btn = el("runSuiteBtn");
+  btn.disabled = true;
+  btn.textContent = "Running suite…";
+  el("evalsBody").innerHTML = '<div class="traces-empty">Running this can take a while against a real provider (see the note above).</div>';
+  try {
+    const resp = await apiFetch("/evals/run", { method: "POST" });
+    const body = await resp.json();
+    if (!resp.ok) {
+      el("evalsBody").innerHTML = `<div class="traces-empty">${esc(body.detail || "Error running suite.")}</div>`;
+      return;
+    }
+    renderEvalResults(body);
+  } catch (err) {
+    el("evalsBody").innerHTML = `<div class="traces-empty">Network error: ${esc(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Run Test Suite";
+  }
+}
+
+function renderEvalResults(body) {
+  const rate = body.total ? Math.round((body.passed / body.total) * 100) : 0;
+  el("metricSuccess").textContent = `${body.passed}/${body.total} (${rate}%)`;
+  el("metricTurns").textContent = body.avg_turns.toFixed(1);
+  el("metricTime").textContent = body.avg_elapsed_s.toFixed(2) + "s";
+  el("metricCases").textContent = String(body.total);
+
+  el("evalsBody").innerHTML = body.cases.map((c) => `
+    <div class="evals-row">
+      <div class="evals-cell-name">${esc(c.name)}</div>
+      <div class="evals-cell">${esc(c.turns)}</div>
+      <div><span class="status-pill status-${esc(c.status)}">${esc(c.status)}</span></div>
+      <div>
+        <span class="status-pill status-${c.passed ? "pass" : "fail"}">${c.passed ? "pass" : "fail"}</span>
+        <span class="evals-cell" style="margin-left:6px;">${esc(c.final_answer || "—")}</span>
+      </div>
+    </div>
+  `).join("");
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.egg-info/
+.env
+agent_memory.db
+agent_runs.db
+agent_runs.db-shm
+agent_runs.db-wal
+*.db

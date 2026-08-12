@@ -1,0 +1,11 @@
+-r requirements.txt
+-r web/requirements.txt
+pytest>=8.0
+# tests/test_web_app.py uses fastapi.testclient.TestClient, which requires an
+# HTTP client package installed to work at all (raises RuntimeError on import
+# otherwise -- verified against a clean venv, this is not optional). Neither
+# requirements.txt nor web/requirements.txt pulls one in on its own, since
+# it's a test-only need, not a runtime one -- declared explicitly here
+# instead of relying on it arriving as some other package's transitive
+# dependency, which is exactly what silently broke before this was pinned.
+httpx>=0.23
